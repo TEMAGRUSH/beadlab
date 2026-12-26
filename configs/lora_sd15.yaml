@@ -1,0 +1,63 @@
+# LoRA для SD 1.5 — доменная адаптация под аксессуары из бусин.
+# Решение: ADR-001. Разделы ТЗ: 6.2–6.4.
+# Ориентир: RTX 4060 Ti 16 ГБ, ~8–10 ГБ VRAM, 20–40 мин на 2000 шагов.
+
+run_name: beads-v1
+seed: 42
+
+base_model:
+  repo: stable-diffusion-v1-5/stable-diffusion-v1-5
+  revision: pin-me            # зафиксировать коммит при первом скачивании
+  license: CreativeML-OpenRAIL-M
+
+dataset:
+  train_dir: data/processed/train_512          # 512x512, квадратный кроп по изделию
+  captions: data/processed/captions.jsonl      # генерируется компилятором промпта
+  num_images: 200                              # цель 150–300
+  materials: [pearl, faceted, acrylic, crystal]
+  balance: per_material                        # ~равные доли, иначе хрусталь перетянет
+  holdout_combo_split: true                    # в тест — комбинации, которых не было в обучении
+  split: {train: 0.8, val: 0.1, test: 0.1}
+
+lora:
+  type: unet_attn_only
+  rank: 8
+  alpha: 16
+  dropout: 0.05
+  targets: [to_q, to_k, to_v, to_out.0]
+  text_encoder: frozen
+  trigger_tokens: none                         # при замороженном энкодере не выучиваются
+
+train:
+  resolution: 512
+  batch_size: 2
+  grad_accum: 2                                # эффективный батч 4
+  steps: 2000                                  # диапазон 1500–2500
+  lr: 1.0e-4
+  lr_scheduler: cosine
+  warmup_ratio: 0.05
+  optimizer: adamw8bit
+  gradient_checkpointing: true
+  mixed_precision: fp16
+  save_every: 500
+  sample_every: 250
+  sample_prompts: configs/sample_prompts.txt
+  sample_seeds: [101, 202, 303, 404]
+
+eval:
+  clip_score: true
+  holdout_pairs: 12
+  human_pairwise: after_v1
+  thresholds:                                  # из ТЗ, раздел 6.2
+    clip_score_gain_vs_baseline: 0.05
+    pairwise_preference: 0.60
+
+resources:
+  gpu: RTX 4060 Ti 16GB
+  expected_vram_gb: [8, 10]
+  expected_minutes: [20, 40]
+
+export:
+  onnx: [512]                                  # static shapes; 768 — только ветка quality
+  precision: [fp16, int8]
+  runtime: [onnxrt-cuda, tensorrt]
