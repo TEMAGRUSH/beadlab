@@ -4,6 +4,24 @@
 
 **Статус:** этап 0 (оформление) закрыт; идёт этап сервиса: есть рабочий каркас API и конфигуратора с заглушкой генератора, модель ещё не обучена.
 
+![Конфигуратор BeadLab](docs/screenshots/ui.png)
+
+## Быстрый старт
+
+```bat
+start_api.bat
+```
+
+или вручную:
+
+```bash
+cd services/api
+pip install -r requirements.txt
+python -m uvicorn app.main:app --port 8000
+```
+
+Конфигуратор — http://127.0.0.1:8000/, OpenAPI — http://127.0.0.1:8000/docs, тесты — `python -m pytest tests`.
+
 ## Что уже есть
 
 | Артефакт | Где | Статус |
