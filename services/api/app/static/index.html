@@ -74,6 +74,7 @@
           <dt>Кэш</dt><dd id="m-cache">—</dd>
           <dt>Задержка</dt><dd id="m-lat">—</dd>
           <dt>Промпт</dt><dd id="m-prompt" style="font-family:Consolas,monospace;font-size:12px">—</dd>
+          <dt>Файл</dt><dd><a id="dl" href="#" download>—</a></dd>
         </dl>
       </div>
     </div>
@@ -143,6 +144,7 @@ document.getElementById('go').onclick = async () => {
     document.getElementById('m-cache').innerHTML = j.cached ? '<span class="badge hit">из кэша</span>' : '<span class="badge">новая генерация</span>';
     document.getElementById('m-lat').textContent = j.latency_ms.total + ' мс (сеть не учитывается)';
     document.getElementById('m-prompt').textContent = j.prompt;
+    const dl = document.getElementById('dl'); dl.href = j.image_url; dl.textContent = 'скачать WebP · ' + j.size + '×' + j.size + ' px';
     loadHistory();
   } catch(e){ err.textContent = e.message; }
   btn.disabled = false; btn.textContent = 'Сгенерировать';
