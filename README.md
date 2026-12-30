@@ -2,7 +2,7 @@
 
 Веб-сервис с интерактивным конфигуратором: пользователь выбирает шесть параметров изделия и получает изображение варианта за секунду. Основа — магистерская диссертация по теме № 20 «Исследование быстрых алгоритмов в задачах машинного зрения».
 
-**Статус:** этап 0 — оформление. Код сервиса и обучение модели ещё не начаты, зафиксированы решения и документация.
+**Статус:** этап 0 (оформление) закрыт; идёт этап сервиса: есть рабочий каркас API и конфигуратора с заглушкой генератора, модель ещё не обучена.
 
 ## Что уже есть
 
@@ -13,6 +13,8 @@
 | Конфиг обучения LoRA (SD 1.5) | [configs/lora_sd15.yaml](configs/lora_sd15.yaml) | черновик |
 | Контрольные промпты для обучения | [configs/sample_prompts.txt](configs/sample_prompts.txt) | готово |
 | Сборка ТЗ и схем | `tools/build_tz.js`, `tools/make_figs.py`, `tools/figs/` | готово |
+| Каркас сервиса: компилятор промпта, API, кэш, история, конфигуратор (заглушка генератора) | `services/api/` | работает, 6 тестов |
+| Сырьё датасета из Telegram-каналов | `data/raw/tg/` | 327 фото, разметка начата |
 
 ## Зафиксированные решения
 
@@ -40,8 +42,15 @@
 │   ├── build_tz.js
 │   ├── make_figs.py
 │   └── figs/
-└── (планируется) apps/web, services/api, services/worker,
-    packages/prompt-compiler, bench, deploy, data/
+├── services/
+│   └── api/                  # FastAPI: компилятор, кэш, история, конфигуратор (static/index.html)
+│       ├── app/compiler.py   # DSL -> prompt/negative/seed/маска, cache_key
+│       ├── app/generator.py  # заглушка генератора (детерминированная картинка по seed)
+│       ├── app/store.py      # SQLite: история и кэш
+│       ├── app/main.py       # эндпоинты /v1/*
+│       ├── app/static/index.html
+│       └── tests/test_api.py
+└── (планируется) services/worker, apps/web, bench, deploy, data/
 ```
 
 Каталоги `apps/`, `services/`, `packages/`, `bench/`, `deploy/`, `data/` создаются по мере готовности этапов 2–7 (см. таблицу 21 ТЗ).
@@ -57,6 +66,15 @@ node tools/build_tz.js
 
 ## Ближайшие шаги
 
-1. Датасет: 150–300 изображений, разметка JSON, сплит 80/10/10 с невиданными комбинациями.
-2. Обучение `beads-v1` по `configs/lora_sd15.yaml`, выбор версии по CLIPScore и попарной оценке.
-3. Каркас сервиса: API, компилятор промпта, кэш, конфигуратор.
+1. Закрыть разметку датасета (фильтр + ручная проверка), собрать сплит 80/10/10.
+2. Обучение `beads-v1` по `configs/lora_sd15.yaml` (нужна GPU), выбор версии по CLIPScore.
+3. Подключить реального генератора в `services/api/app/generator.py` вместо заглушки.
+
+## Запуск каркаса сервиса
+
+```powershell
+python -m pip install -r services/api/requirements.txt
+python -m uvicorn app.main:app --app-dir services/api --port 8000
+# конфигуратор: http://127.0.0.1:8000/   OpenAPI: http://127.0.0.1:8000/docs
+python -m pytest services/api/tests -q
+```

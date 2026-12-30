@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeadLab — конфигуратор аксессуаров из бусин</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --mut:#6b6b70; --line:#e4e2dd; --acc:#1f3864; --ok:#2e6b34; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 "Segoe UI", Arial, sans-serif; }
+  header { display:flex; align-items:baseline; gap:14px; padding:18px 28px; border-bottom:1px solid var(--line); background:#fff; }
+  header h1 { font-size:19px; margin:0; letter-spacing:.2px; }
+  header span { color:var(--mut); font-size:13px; }
+  main { display:grid; grid-template-columns: 380px 1fr; gap:22px; padding:22px 28px; align-items:start; }
+  @media (max-width: 900px){ main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.8px; color:var(--mut); margin:0 0 10px; font-weight:600; }
+  .group { margin-bottom:16px; }
+  .group .name { font-size:13px; color:var(--mut); margin-bottom:6px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 12px; font-size:13.5px; cursor:pointer; }
+  .chip:hover { border-color:#c9c6bf; }
+  .chip.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .chip.mvp-off { opacity:.45; }
+  .row { display:flex; gap:10px; align-items:center; margin-top:6px; }
+  input[type=number] { width:130px; padding:7px 9px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  button.primary { background:var(--acc); color:#fff; border:0; border-radius:10px; padding:11px 18px; font:600 15px/1 inherit; cursor:pointer; }
+  button.primary[disabled] { opacity:.5; cursor:default; }
+  button.ghost { background:#fff; border:1px solid var(--line); border-radius:10px; padding:9px 14px; font:inherit; cursor:pointer; }
+  .stage { display:grid; grid-template-columns: minmax(0,1fr) 320px; gap:18px; }
+  @media (max-width: 1200px){ .stage { grid-template-columns: 1fr; } }
+  .pic { background:#fff; border:1px solid var(--line); border-radius:14px; overflow:hidden; aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; }
+  .pic img { width:100%; height:100%; object-fit:contain; display:block; }
+  .meta dt { font-size:12px; color:var(--mut); margin-top:10px; text-transform:uppercase; letter-spacing:.5px; }
+  .meta dd { margin:2px 0 0; font-size:13.5px; word-break:break-word; }
+  .badge { display:inline-block; font-size:11.5px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--mut); }
+  .badge.hit { color:var(--ok); border-color:#b9d6bd; background:#f1f8f2; }
+  .history { display:flex; gap:10px; overflow-x:auto; padding-top:6px; }
+  .history figure { margin:0; flex:0 0 auto; width:86px; }
+  .history img { width:86px; height:86px; object-fit:cover; border-radius:10px; border:1px solid var(--line); }
+  .history figcaption { font-size:11px; color:var(--mut); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .err { color:#a42b20; font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BeadLab</h1>
+  <span>генеративный конфигуратор аксессуаров из бусин · каркас сервиса (заглушка генератора)</span>
+</header>
+<main>
+  <section class="card" id="panel">
+    <h2>Параметры изделия</h2>
+    <div id="presets" class="chips" style="margin-bottom:14px"></div>
+    <div id="groups"></div>
+    <div class="row">
+      <label class="name" style="font-size:13px;color:var(--mut)">seed (пусто — по параметрам)</label>
+      <input id="seed" type="number" min="0" max="2147483647" placeholder="авто">
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="primary" id="go">Сгенерировать</button>
+      <button class="ghost" id="rand">Случайный вариант</button>
+    </div>
+    <div class="err" id="err"></div>
+  </section>
+
+  <section>
+    <div class="stage">
+      <div class="pic"><img id="out" alt="результат генерации"></div>
+      <div class="card meta">
+        <h2>Результат</h2>
+        <dl>
+          <dt>Комбинация</dt><dd id="m-label">—</dd>
+          <dt>Seed</dt><dd id="m-seed">—</dd>
+          <dt>Кэш</dt><dd id="m-cache">—</dd>
+          <dt>Задержка</dt><dd id="m-lat">—</dd>
+          <dt>Промпт</dt><dd id="m-prompt" style="font-family:Consolas,monospace;font-size:12px">—</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <h2>История</h2>
+      <div class="history" id="hist"></div>
+    </div>
+  </section>
+</main>
+<script>
+const state = {};
+let catalog = null;
+
+async function boot(){
+  catalog = await (await fetch('/v1/catalog')).json();
+  const g = document.getElementById('groups');
+  for (const [name, values] of Object.entries(catalog.fields)){
+    const div = document.createElement('div'); div.className = 'group';
+    div.innerHTML = `<div class="name">${RU[name]||name}</div>`;
+    const chips = document.createElement('div'); chips.className = 'chips';
+    values.forEach(v => {
+      const b = document.createElement('button');
+      b.className = 'chip'; b.textContent = v.ru; b.dataset.v = v.value;
+      if (!v.mvp) b.classList.add('mvp-off');
+      b.onclick = () => { state[name] = v.value; render(); };
+      chips.appendChild(b);
+    });
+    div.appendChild(chips); g.appendChild(div);
+  }
+  const pdiv = document.getElementById('presets');
+  catalog.presets.forEach((p, i) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.textContent = p.name;
+    b.onclick = () => { Object.assign(state, p.params); render(); };
+    pdiv.appendChild(b);
+  });
+  Object.assign(state, catalog.presets[1].params);
+  render(); loadHistory();
+}
+
+const RU = {silhouette:'Силуэт', material:'Материал бусин', palette:'Палитра', weave:'Плетение', handle:'Ручка', hardware:'Фурнитура'};
+
+function render(){
+  document.querySelectorAll('.group').forEach((g, gi) => {
+    const name = Object.keys(catalog.fields)[gi];
+    g.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === state[name]));
+  });
+}
+
+document.getElementById('rand').onclick = () => {
+  for (const [name, values] of Object.entries(catalog.fields)) state[name] = values[Math.floor(Math.random()*values.length)].value;
+  render();
+};
+
+document.getElementById('go').onclick = async () => {
+  const err = document.getElementById('err'); err.textContent = '';
+  const seedVal = document.getElementById('seed').value;
+  const body = { params: {...state} };
+  if (seedVal !== '') body.seed = Number(seedVal);
+  const btn = document.getElementById('go'); btn.disabled = true; btn.textContent = 'Генерирую…';
+  try {
+    const r = await fetch('/v1/generations', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j?.error?.message || j?.detail || 'ошибка');
+    document.getElementById('out').src = j.image_url + '?t=' + Date.now();
+    document.getElementById('m-label').textContent = j.label_ru;
+    document.getElementById('m-seed').textContent = j.seed;
+    document.getElementById('m-cache').innerHTML = j.cached ? '<span class="badge hit">из кэша</span>' : '<span class="badge">новая генерация</span>';
+    document.getElementById('m-lat').textContent = j.latency_ms.total + ' мс (сеть не учитывается)';
+    document.getElementById('m-prompt').textContent = j.prompt;
+    loadHistory();
+  } catch(e){ err.textContent = e.message; }
+  btn.disabled = false; btn.textContent = 'Сгенерировать';
+};
+
+async function loadHistory(){
+  const r = await (await fetch('/v1/generations?limit=12')).json();
+  const h = document.getElementById('hist'); h.innerHTML = '';
+  r.items.forEach(it => {
+    const f = document.createElement('figure');
+    const img = document.createElement('img'); img.src = it.image_url; img.alt = it.label_ru;
+    const cap = document.createElement('figcaption'); cap.textContent = it.label_ru.split(' · ').slice(0,2).join(' · ');
+    f.appendChild(img); f.appendChild(cap); h.appendChild(f);
+  });
+}
+boot();
+</script>
+</body>
+</html>
