@@ -1,12 +1,13 @@
 """Подключение настоящей модели (diffusers). Пока модели нет — используется заглушка.
 
-Включение:
-    set BEADLAB_MODEL=C:\\path\\to\\sd-turbo      (или repo id из HF)
-    set BEADLAB_STEPS=4
-    set BEADLAB_GUIDANCE=1.0
-    set BEADLAB_MODEL_VERSION=v1
-После этого /v1/generations начнёт отдавать кадры реальной модели, а заглушка
-останется резервом (если модель не загрузилась).
+Включение (пример для sd-turbo в fp16-файлах, но в fp32 на CPU):
+    set BEADLAB_MODEL=C:\\models\\sd-turbo
+    set BEADLAB_VARIANT=fp16        (файлы *.fp16.safetensors, по умолчанию)
+    set BEADLAB_DTYPE=float32       (на CPU; float16 медленный)
+    set BEADLAB_STEPS=1             (для turbo; для LCM — 4)
+    set BEADLAB_GUIDANCE=0.0        (для turbo; для LCM 1.0–2.0)
+После этого /v1/generations отдаёт кадры реальной модели; при любой ошибке
+генератор молча откатывается на заглушку и пишет причину в лог.
 """
 from __future__ import annotations
 
@@ -26,6 +27,10 @@ def available() -> bool:
     return bool(model_id())
 
 
+def _is_turbo() -> bool:
+    return "turbo" in model_id().lower()
+
+
 def model_info() -> dict[str, Any]:
     mid = model_id()
     if not mid:
@@ -35,9 +40,9 @@ def model_info() -> dict[str, Any]:
         "id": os.path.basename(mid.replace("\\", "/").rstrip("/")) or mid,
         "version": os.environ.get("BEADLAB_MODEL_VERSION", "local"),
         "lora": os.environ.get("BEADLAB_LORA"),
-        "precision": os.environ.get("BEADLAB_PRECISION", "fp32"),
+        "precision": os.environ.get("BEADLAB_DTYPE", "float32"),
         "runtime": os.environ.get("BEADLAB_RUNTIME", "diffusers-cpu"),
-        "steps": int(os.environ.get("BEADLAB_STEPS", "4")),
+        "steps": int(os.environ.get("BEADLAB_STEPS", "1" if _is_turbo() else "4")),
     }
 
 
@@ -49,8 +54,12 @@ def _load() -> Any:
         import torch
         from diffusers import AutoPipelineForText2Image
 
-        dtype = torch.float16 if os.environ.get("BEADLAB_FP16") == "1" else torch.float32
-        pipe = AutoPipelineForText2Image.from_pretrained(model_id(), torch_dtype=dtype, safety_checker=None)
+        dtype = getattr(torch, os.environ.get("BEADLAB_DTYPE", "float32"))
+        variant = os.environ.get("BEADLAB_VARIANT", "fp16").strip() or None
+        kw: dict[str, Any] = {"torch_dtype": dtype}
+        if variant:
+            kw["variant"] = variant
+        pipe = AutoPipelineForText2Image.from_pretrained(model_id(), **kw)
         lora = os.environ.get("BEADLAB_LORA", "").strip()
         if lora:
             pipe.load_lora_weights(lora)
@@ -64,12 +73,12 @@ def generate(prompt: str, negative: str, seed: int, size: int) -> Any:
     import torch
 
     pipe = _load()
-    steps = int(os.environ.get("BEADLAB_STEPS", "4"))
-    guidance = float(os.environ.get("BEADLAB_GUIDANCE", "1.0"))
+    steps = int(os.environ.get("BEADLAB_STEPS", "1" if _is_turbo() else "4"))
+    guidance = float(os.environ.get("BEADLAB_GUIDANCE", "0.0" if _is_turbo() else "1.5"))
     g = torch.Generator("cpu").manual_seed(int(seed))
     out = pipe(
         prompt=prompt,
-        negative_prompt=negative,
+        negative_prompt=negative if guidance > 1.0 else None,
         num_inference_steps=steps,
         guidance_scale=guidance,
         width=int(size),

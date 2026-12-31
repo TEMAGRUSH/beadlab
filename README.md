@@ -6,6 +6,8 @@
 
 **Демо в браузере:** https://temagrush.github.io/beadlab/ — статическая версия (промпт-компилятор и отрисовка работают прямо в браузере, без сервера).
 
+**Настоящая модель:** как скачать sd-turbo и включить её в сервисе — `docs/model-download.md` (переменные `BEADLAB_MODEL`, `BEADLAB_STEPS`, `BEADLAB_GUIDANCE`).
+
 ![Конфигуратор BeadLab](docs/screenshots/ui.png)
 
 ## Быстрый старт
