@@ -93,3 +93,13 @@ set BEADLAB_GUIDANCE=1.5
 ```
 
 Файлы: ~2,1 ГБ (SD 1.5 fp16) + 135 МБ (LCM-LoRA).
+
+## 8. Если HuggingFace не отдаёт файлы (как на этой машине)
+
+Проверено: CDN HF и ModelScope режут соединения после ~15 КБ. Рабочий обход — зеркало на archive.org:
+
+- слепок `stabilityai/sd-turbo`: https://archive.org/details/iaai-hf-stabilityai-sd-turbo
+- скрипт качает нужные 12 файлов 48 потоками с докачкой: `python tools/dl_archive.py`
+- результат: `data/models/sd-turbo`, скорость 2–8 МБ/с, вся загрузка ~17 минут
+
+`start_api.bat` уже указывает на эту папку. Проверка: `python tools/check_model.py data/models/sd-turbo`.

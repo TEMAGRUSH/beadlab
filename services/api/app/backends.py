@@ -86,3 +86,14 @@ def generate(prompt: str, negative: str, seed: int, size: int) -> Any:
         generator=g,
     )
     return out.images[0]
+
+def warmup() -> None:
+    """Грузит модель и делает один прогон, чтобы первый запрос не ждал загрузку."""
+    import time as _t
+
+    try:
+        t0 = _t.time()
+        generate("a plain studio backdrop, empty scene", "", 1, 512)
+        print(f"[backends] warmup ok, {_t.time() - t0:.0f} s", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"[backends] warmup failed: {type(e).__name__}: {e}", flush=True)

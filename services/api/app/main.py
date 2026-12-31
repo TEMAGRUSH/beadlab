@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import os
+import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -20,6 +22,8 @@ from . import backends, compiler, generator, store
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     store.init_db()
+    if backends.available() and os.environ.get("BEADLAB_WARMUP", "1") == "1":
+        threading.Thread(target=backends.warmup, daemon=True).start()
     yield
 
 
