@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import compiler, generator, store
+from . import backends, compiler, generator, store
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -28,7 +28,7 @@ app = FastAPI(title="BeadLab API", version="0.1.0", description="Генерат�
 STATIC_DIR = Path(__file__).parent / "static"
 
 # версия "модели" — пока заглушка; в реестре будет sd15-lcm-lora и др. (ТЗ 3.8)
-MODEL = {"id": "stub-v0", "version": "0.1.0", "lora": None, "precision": "n/a", "runtime": "pil-stub", "steps": 0}
+MODEL = backends.model_info()
 
 
 # ------------------------------------------------------------------ схемы

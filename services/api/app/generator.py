@@ -82,6 +82,16 @@ def _bead(draw: ImageDraw.ImageDraw, x: float, y: float, r: float, color: tuple[
 
 
 def generate(params: dict[str, Any], seed: int, size: int = 512) -> Image.Image:
+    # 1) настоящая модель, если сконфигурирована (BEADLAB_MODEL)
+    try:
+        from . import backends, compiler as _cmp
+
+        if backends.available():
+            c = _cmp.compile_prompt(params, seed)
+            return backends.generate(c["prompt"], c["negative_prompt"], seed, size)
+    except Exception as e:  # noqa: BLE001 — падаем в заглушку, но говорим об этом
+        print(f"[generator] реальная модель недоступна ({type(e).__name__}: {e}) — рисую заглушку")
+
     rnd = random.Random(seed)
     s = size
     img = Image.new("RGB", (s, s), (238, 236, 232))
